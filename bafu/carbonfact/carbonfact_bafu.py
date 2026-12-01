@@ -46,7 +46,7 @@ from typing import IO
 
 import openpyxl
 import volca
-from volca import Client, DatabaseStatus, Server, UnitDefinition, VoLCAError
+from volca import Activity, Client, DatabaseStatus, Server, UnitDefinition, VoLCAError
 from volca.compare_plot import BANDS, Point, band_shares, fold, scatter_grid, widest
 
 NEEDS = (0, 17, 0)  # applies a mapping's conversion between kg and kg, and refuses one the unit table contradicts
@@ -405,16 +405,29 @@ def reference_amount(c: Client, name: str, location: str) -> float | None:
     return found[0].product_amount if len(found) == 1 else None
 
 
+def bafu_spellings(t: Target) -> tuple[str, str]:
+    """BAFU's product as its ecoSpold 1 archive names it, then as its SimaPro export does, place and « U » appended."""
+    return t.name, f"{t.name} {{{t.location}}} U"
+
+
+def bafu_process(c: Client, t: Target) -> Activity | None:
+    """The one BAFU process making that product at that place, None when there is not exactly one.
+
+    Searched by product: a SimaPro export cuts the process name at 80 characters, the product name never."""
+    found = [a for name in bafu_spellings(t) for a in c.search_activities(product=name, geo=t.location, exact=True)]
+    return found[0] if len(found) == 1 else None
+
+
 def directed(c: Client, bafu: str, resolutions: list[Resolution]) -> list[Resolution]:
-    """Each mapped supplier marked opposite where ecoinvent and BAFU write the reference with opposite signs.
+    """Each mapped supplier named as the BAFU given spells it, and marked opposite where ecoinvent and BAFU write the reference with opposite signs.
 
     An ecoinvent waste market is written with -1 m3 and the BAFU treatment of it
     with +1 m3: a line sending -0.018 m3 to the first must send +0.018 m3 to the
     second, or the treatment runs backwards and scores a credit.
     """
 
-    def amounts(r: Resolution) -> tuple[float | None, float | None]:
-        return reference_amount(c.use(ECOINVENT), r.supplier.activity, r.supplier.location), reference_amount(c.use(bafu), r.target.name, r.target.location)
+    def amounts(r: Resolution) -> tuple[float | None, Activity | None]:
+        return reference_amount(c.use(ECOINVENT), r.supplier.activity, r.supplier.location), bafu_process(c.use(bafu), r.target)
 
     mapped = [r for r in resolutions if r.target]
     with ThreadPoolExecutor(8) as pool:
@@ -422,7 +435,10 @@ def directed(c: Client, bafu: str, resolutions: list[Resolution]) -> list[Resolu
     unknown = sorted(f"{r.supplier.activity} {{{r.supplier.location}}}" for r, (e, b) in found.items() if e is None or b is None)
     if unknown:
         print(f"  {len(unknown)} suppliers whose reference amount was not found on one side, relinked as written: {'; '.join(unknown)}")
-    return [replace(r, opposite=(e or 0) * (b or 0) < 0) for r in resolutions for e, b in [found.get(r, (None, None))]]
+    return [
+        replace(r, target=replace(r.target, name=b.product_name), opposite=(e or 0) * b.product_amount < 0) if b else r
+        for r in resolutions for e, b in [found.get(r, (None, None))]
+    ]
 
 
 
@@ -768,7 +784,7 @@ def main() -> None:
 
     def backgrounds(p: argparse.ArgumentParser, required: bool = True) -> None:
         p.add_argument("--ecoinvent", type=Path, required=required, help="ecoinvent 3.12 cut-off, its ecoSpold02 archive")
-        p.add_argument("--bafu", type=Path, required=required, help="BAFU, its ecoSpold v1 archive")
+        p.add_argument("--bafu", type=Path, required=required, help="BAFU, its ecoSpold v1 archive or its SimaPro CSV export")
 
     def out(p: argparse.ArgumentParser) -> None:
         p.add_argument("--out", type=Path, help="the folder to write in (default: the database's own)")

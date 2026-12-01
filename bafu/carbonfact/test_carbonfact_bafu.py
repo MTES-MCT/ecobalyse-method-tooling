@@ -188,6 +188,14 @@ def test_merge_points_each_export_at_the_merged_name() -> None:
     [renamed] = cf.owned_by("merged", "own", [dye(heat, 0.5)])
     assert [f["database"] for f, _, _ in cf.exchanges(renamed)] == ["merged", "bafu", "merged"]
 
+
+def test_bafu_named_in_either_format() -> None:
+    """The mapping names BAFU as its ecoSpold 1 archive does; Ecobalyse's BAFU is the SimaPro export,
+    where the same product carries its place and « U »: a relink tries both, or finds nothing there."""
+    tap = cf.Target("Tap water, at user", "CH", "kg", 1)
+    assert cf.bafu_spellings(tap) == ("Tap water, at user", "Tap water, at user {CH} U")
+
+
 if __name__ == "__main__":
     for name, check in list(globals().items()):
         if name.startswith("test_"):

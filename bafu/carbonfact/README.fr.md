@@ -80,7 +80,7 @@ Il faut :
   [7-Zip](https://www.7-zip.org/) ; un `.zip` des mêmes fichiers ne demande
   rien ;
 - **BAFU** (`--bafu`), son archive ecoSpold v1, le `.zip` tel que BAFU le
-  distribue ;
+  distribue, ou son export SimaPro CSV, celui qu’importe Ecobalyse ;
 - seulement si le script le demande, **la table de correspondance
   d’ecoinvent**, `Correspondence File v3.11 - v.3.12.xlsx` (`--correspondence`).
   La correspondance vers BAFU est écrite pour la 3.11 : un fournisseur renommé
@@ -341,6 +341,11 @@ des activités de deux versions et ce qu’une fusion ne garde qu’une fois, sa
   charbon et au fioul léger) mais vont vers deux procédés BAFU différents ;
   une reliaison repère une entrée par son produit et son lieu, la version BAFU
   nomme donc ses entrées ecoinvent d’après leur activité.
+- **Noms de BAFU.** La correspondance nomme un procédé BAFU comme l’archive
+  ecoSpold v1 (« Tap water, at user », CH) ; l’export SimaPro nomme le même
+  produit « Tap water, at user {CH} U ». Le script cherche chacun dans le BAFU
+  donné sous les deux formes, par son produit, car SimaPro coupe le nom d’un
+  procédé à 80 caractères, et écrit celle qu’il trouve.
 - **Conversion.** La colonne `conversion` de la correspondance dit combien
   d’unités du produit ecoinvent font une unité du procédé BAFU : 2,17 kg d’urée
   par kg de « Urea, as N », 0,599 MJ de froid par MJ de chaleur. Le moteur

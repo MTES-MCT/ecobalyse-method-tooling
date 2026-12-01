@@ -78,7 +78,7 @@ It needs:
   ships it as `.7z`, which needs [7-Zip](https://www.7-zip.org/) installed; a
   `.zip` of the same files needs nothing;
 - **BAFU** (`--bafu`), its ecoSpold v1 archive, the `.zip` as BAFU distributes
-  it;
+  it, or its SimaPro CSV export, the one Ecobalyse imports;
 - only when the script asks for it, **ecoinvent's correspondence file**,
   `Correspondence File v3.11 - v.3.12.xlsx` (`--correspondence`). The mapping is
   written against 3.11, so a supplier renamed in 3.12 is not found under its
@@ -316,6 +316,11 @@ versions pair, and what a merge keeps once, without the engine.
   than natural gas » {RoW}, from hard coal and from light fuel oil) but map to
   different BAFU processes; a relink keys an input on its product and place, so
   the BAFU version names its ecoinvent inputs after their activity instead.
+- **BAFU's names.** The mapping names a BAFU process as the ecoSpold v1
+  archive does (« Tap water, at user », CH); the SimaPro export names the same
+  product « Tap water, at user {CH} U ». The script looks each one up in the
+  BAFU given under both spellings, by its product, since SimaPro cuts a
+  process name at 80 characters, and writes the one found.
 - **Conversion.** The mapping's `conversion` says how many units of the
   ecoinvent product make one unit of the BAFU process: 2.17 kg of urea per kg
   of « Urea, as N », 0.599 MJ of cold per MJ of heat. The engine applies it
