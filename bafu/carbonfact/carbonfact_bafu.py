@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pyvolca[plot]>=0.14", "openpyxl"]
+# dependencies = ["pyvolca[plot]>=0.16", "openpyxl"]
 # ///
 """Put a Carbonfact database on BAFU, compare its scores on both, check it, and merge several into one.
 
@@ -49,7 +49,7 @@ import volca
 from volca import Activity, Client, DatabaseStatus, Server, UnitDefinition, VoLCAError
 from volca.compare_plot import BANDS, Point, band_shares, fold, scatter_grid, widest
 
-NEEDS = (0, 17, 0)  # applies a mapping's conversion between kg and kg, and refuses one the unit table contradicts
+NEEDS = (0, 19, 0)  # the oldest engine pyvolca 0.16 speaks to, the client that exports the file alone
 ECOINVENT, COLLECTION = "ecoinvent-3.12", "method"  # the collection --method loads under, whatever method it is
 EXTENSION = {"brightway": "xlsx", "simapro": "csv", "ecospold2": "zip", "openlca": "zip", "ilcd": "zip"}
 CLIMATE = "Climate change"  # its name in EF 3.1, adapted or the JRC's: what --reported checks
@@ -695,7 +695,8 @@ def relink(args) -> None:
         recipe_path.write_text(relinked, encoding="utf-8")
         slug = load(c, workbook(database, by_activity(activities, dropped)), f"{database} on BAFU", bafu, relinked)
         written = beside(args.base, args.out, f"bafu.{args.format}.{EXTENSION[args.format]}")
-        c.export_to_file(args.format, str(written), db_name=slug)
+        # the file alone, as its name says: without metadata=False the engine wraps it in a zip with its metadata
+        c.export_to_file(args.format, str(written), db_name=slug, metadata=False)
         drop(c, slug)
     print(f"written: {written}\n         {recipe_path}")
 
@@ -762,14 +763,14 @@ def merge(args) -> None:
             label = path.name if names.count(path.name) == 1 else str(path)  # one name in two folders
             slug = load(c, path, path.stem)
             # Read through the engine's own Brightway writing, which spells one thing one way in every database.
-            database, found = blocks(io.BytesIO(c.export_database("brightway", db_name=slug)), label)
+            database, found = blocks(io.BytesIO(c.export_database("brightway", db_name=slug, metadata=False)), label)
             # The engine names each export after its database: renamed to one, their lines to themselves meet.
             databases.append((label, owned_by(args.name, database, found)))
             drop(c, slug)
         activities = merged(args.name, databases)
         print(f"{len(activities)} activities in {len(databases)} databases")
         slug = load(c, workbook(args.name, activities), args.name)
-        c.export_to_file(args.format, str(written), db_name=slug)
+        c.export_to_file(args.format, str(written), db_name=slug, metadata=False)
         drop(c, slug)
     print(f"written: {written}")
 
