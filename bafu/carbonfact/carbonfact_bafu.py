@@ -49,7 +49,7 @@ import volca
 from volca import Activity, Client, DatabaseStatus, Server, UnitDefinition, VoLCAError
 from volca.compare_plot import BANDS, Point, band_shares, fold, scatter_grid, widest
 
-NEEDS = (0, 17, 0)  # applies a mapping's conversion between kg and kg, and refuses one the unit table contradicts
+NEEDS = (0, 19, 0)  # the oldest engine pyvolca 0.16 speaks to, the client that exports the file alone
 ECOINVENT, COLLECTION = "ecoinvent-3.12", "method"  # the collection --method loads under, whatever method it is
 EXTENSION = {"brightway": "xlsx", "simapro": "csv", "ecospold2": "zip", "openlca": "zip", "ilcd": "zip"}
 CLIMATE = "Climate change"  # its name in EF 3.1, adapted or the JRC's: what --reported checks
