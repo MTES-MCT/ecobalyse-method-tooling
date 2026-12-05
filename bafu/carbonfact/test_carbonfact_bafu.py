@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pyvolca[plot]>=0.14", "openpyxl"]
+# dependencies = ["pyvolca[plot]>=0.16", "openpyxl"]
 # ///
 """Self-check of the mapping reader, of who decides a supplier, of how two versions pair and of what a merge keeps: no engine, no network.
 
