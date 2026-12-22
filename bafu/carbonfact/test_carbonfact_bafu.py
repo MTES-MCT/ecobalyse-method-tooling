@@ -183,6 +183,22 @@ def test_merge_keeps_a_shared_activity_once() -> None:
 
 
 
+def test_merge_stops_on_ecospold1_beside_another_format() -> None:
+    """ecoSpold 1 loses the product's name: beside another format, a shared dye would be kept twice, so the merge
+    stops. All in ecoSpold 1, it is kept once."""
+    heat = ["Heat, for textile processes, production mix", 12.6, "heat, for textile processes", "GLO", "MJ", None, "technosphere", None, "own"]
+    from_ecospold1 = dye(heat, 0.5)
+    from_ecospold1[1][1] = from_ecospold1[5][0] = from_ecospold1[5][2] = "Azo dyes production"
+    assert cf.merged("own", [("dyeing", [from_ecospold1]), ("printing", [from_ecospold1])]) == [from_ecospold1]
+    for bases in ([("dyeing", [dye(heat, 0.5)]), ("printing", [from_ecospold1])], [("printing", [from_ecospold1]), ("dyeing", [dye(heat, 0.5)])]):
+        try:
+            cf.merged("own", bases)
+        except SystemExit as stop:
+            assert "give every database in ecoSpold 1, or none" in str(stop)
+        else:
+            raise AssertionError("one dye was kept twice")
+
+
 def test_merge_points_each_export_at_the_merged_name() -> None:
     """Each step's export names its own database: its lines to itself take the merged name, its lines to BAFU stay."""
     heat = ["Heat, for textile processes, production mix", 12.6, "heat, for textile processes", "GLO", "MJ", None, "technosphere", None, "own"]

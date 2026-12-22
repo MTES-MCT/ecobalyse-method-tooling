@@ -52,7 +52,7 @@ import volca
 from volca import Activity, Client, DatabaseStatus, Server, UnitDefinition, VoLCAError
 from volca.compare_plot import BANDS, Point, band_shares, fold, scatter_grid, widest
 
-NEEDS = (0, 19, 0)  # the oldest engine pyvolca 0.16 speaks to, the client that exports the file alone
+NEEDS = (0, 20, 0)  # the oldest engine that writes in ecoSpold 1 a database whose suppliers are in another
 ECOINVENT, COLLECTION = "ecoinvent-3.12", "method"  # the collection --method loads under, whatever method it is
 EXTENSION = {"brightway": "xlsx", "simapro": "csv", "ecospold1": "xml", "ecospold2": "zip", "openlca": "zip", "ilcd": "zip"}
 CLIMATE = "Climate change"  # its name in EF 3.1, adapted or the JRC's: what --reported checks
@@ -458,7 +458,10 @@ def directed(c: Client, bafu: str, resolutions: list[Resolution]) -> list[Resolu
     for t, b in sorted({(r.target.name, b.product_name) for r, (_, b) in found.items() if b and b.product_name not in bafu_spellings(r.target)}):
         print(f"  {t}: not in this BAFU, {b} used instead")
     return [
-        replace(r, target=replace(r.target, name=b.product_name), opposite=(e or 0) * b.product_amount < 0) if b else r
+        replace(
+            r, target=replace(r.target, name=b.product_name), opposite=(e or 0) * b.product_amount < 0,
+            status=r.status if b.product_name in bafu_spellings(r.target) else f"{r.status}; {r.target.name} is not in this BAFU",
+        ) if b else r
         for r in resolutions for e, b in [found.get(r, (None, None))]
     ]
 
@@ -599,6 +602,14 @@ def merged(own: str, databases: list[tuple[str, list[Block]]]) -> list[Block]:
                 sys.exit(f"{label(k)} is written differently in {origin[k]} and {name}")
             kept.setdefault(k, block)
             origin.setdefault(k, name)
+    # ecoSpold 1 gives a process one name: read back, its product is called as its activity, and it
+    # would be kept beside the same activity read from another format, which has the product's own name.
+    unnamed = {(k[0], k[2]): origin[k] for k in kept if k[0] == k[1]}
+    for k in kept:
+        other = unnamed.get((k[0], k[2]), origin[k])
+        if k[0] != k[1] and other != origin[k]:
+            sys.exit(f"{label(k)} makes {k[1]} in {origin[k]}, and a product named as itself in {other}, as ecoSpold 1 writes it: "
+                     "give every database in ecoSpold 1, or none")
     return list(kept.values())
 
 

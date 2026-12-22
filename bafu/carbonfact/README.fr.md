@@ -100,14 +100,17 @@ Il écrit :
   relie aux mêmes fournisseurs sans correspondance, et donne les mêmes scores.
   `--format simapro`, `ecospold1`, `ecospold2`, `openlca` ou `ilcd` l’écrit
   dans un autre format, et le nom suit : `….bafu.simapro.csv`,
-  `….bafu.ecospold1.xml`, `….bafu.ecospold2.zip`, `….bafu.openlca.zip`, `….bafu.ilcd.zip`. Le paquet ILCD désigne chaque
-  fournisseur BAFU par son produit et son lieu, ce qui permet à un lecteur de
-  le retrouver à côté de BAFU ;
+  `….bafu.ecospold1.xml`, `….bafu.ecospold2.zip`, `….bafu.openlca.zip`,
+  `….bafu.ilcd.zip`. Le paquet ILCD désigne chaque fournisseur BAFU par son
+  produit et son lieu, ce qui permet à un lecteur de le retrouver à côté de BAFU.
+  L’ecoSpold 1 ne donne qu’un nom à un procédé : relu, son produit porte le nom
+  de son activité ;
 - `Dyeing_Inventory_Brightway.bafu.mapping.csv` : pour chaque fournisseur
   ecoinvent, le procédé BAFU auquel il est relié, `opposite` dans `direction`
   quand BAFU le compte dans l’autre sens (plus bas), le jeu de données 3.11 sous
   lequel la correspondance a été lue, et un `status` qui dit pourquoi un
-  fournisseur n’en a pas.
+  fournisseur n’en a pas, ou que ce BAFU n’a pas le procédé que nomme la
+  correspondance (« BAFU 2026 v2 », plus bas).
 
 `--complement FICHIER` donne vos propres choix BAFU, dans les colonnes de ce
 fichier, à la place de ceux inscrits dans le script (plus bas) ; comme eux, ils
@@ -121,9 +124,10 @@ uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/
 
 Les deux versions peuvent être dans n’importe quel format que lit le moteur, et
 pas forcément le même : les activités s’apparient par leur nom, leur produit et
-leur lieu. Le moteur cherche les fournisseurs de chaque version dans ecoinvent
-et BAFU, et dit lesquels il a trouvés pour chacune. Il faut en plus **la méthode
-d’impact** (`--method`), n’importe laquelle que lit le moteur : EF 3.1 en paquet
+leur lieu. L’ecoSpold 1 fait exception : il ne garde pas le nom du produit, et
+ne se compare donc qu’à un autre ecoSpold 1. Le moteur cherche les fournisseurs
+de chaque version dans ecoinvent et BAFU, et dit lesquels il a trouvés pour
+chacune. Il faut en plus **la méthode d’impact** (`--method`), n’importe laquelle que lit le moteur : EF 3.1 en paquet
 ILCD du JRC (`EF-v3.1.zip`) ou en version adapted exportée de SimaPro en CSV,
 la saturation écologique 2021 en CSV SimaPro, etc. `--reported`, facultatif,
 donne les résultats que Carbonfact publie pour la base
@@ -176,7 +180,9 @@ ou les deux. Il écrit `merged.<format>.<extension>` dans le dossier courant
 (`--name` et `--out` changent le nom et le dossier). Une activité que plusieurs
 bases recopient, comme le mélange de chaleur, n’est gardée qu’une fois ; écrite
 différemment dans deux d’entre elles, elle arrête la fusion, car choisir laquelle
-garder ne revient pas au script.
+garder ne revient pas au script. Donnez toutes les bases en ecoSpold 1, ou
+aucune : ce format ne garde pas le nom du produit, et une activité trouvée à la
+fois dans ce format et dans un autre arrête la fusion.
 
 `VOLCA_BINARY` et `VOLCA_DATA_DIR`, posées en variables d’environnement, font
 tourner un moteur compilé localement au lieu de celui téléchargé.
@@ -294,16 +300,18 @@ procédés qu’elle nomme et en supprime d’autres. Le script cherche chaque p
 sous le nom de la correspondance et, seulement si le BAFU fourni n’en a aucun de
 ce nom, sous son nom en v2 d’après cette table ; il affiche chacun de ceux qu’il
 prend ainsi. La table contient ce dont les huit bases ont besoin : une base qui
-appelle un autre procédé renommé par la v2 s’arrête sur `… inputs find no
-supplier in …`, et ce nom est à corriger dans la correspondance ou à ajouter à
-`BAFU_V2` dans le script. Une correspondance réécrite pour la v2 s’en passe.
+appelle un autre procédé renommé ou supprimé par la v2 s’arrête sur
+`… inputs find no supplier in …`, et ce nom est à corriger dans la correspondance
+ou à ajouter à `BAFU_V2` dans le script. Une correspondance réécrite pour la v2
+s’en passe, sauf pour les choix inscrits (« Fatty alcohol sulfate », « Treatment,
+sewage ») si elle laisse encore leurs fournisseurs sans procédé.
 
-| BAFU 2026 v1, comme le nomme la correspondance | BAFU 2026 v2 | pourquoi |
+| BAFU 2026 v1, comme le nomme la correspondance ou un choix inscrit | BAFU 2026 v2 | pourquoi |
 |---|---|---|
 | xx Disposal, polypropylene, 15.9% water, to sanitary landfill {CH} | xxx Disposal, polypropylene, 15.9% water, to sanitary landfill | renommé |
 | xx Recycling paper {RER} | xxx Recycling paper | renommé |
 | Fatty alcohol sulfate, mix, at plant {RER} | Fatty alcohol sulphate, mix, at plant | renommé |
-| Bromine, at plant {RER} | xxx Bromine, at plant | renommé |
+| Bromine, at plant {RER} | xxx Bromine, at plant | renommé ; la v2 le dit périmé et annonce sa suppression dans BAFU:2027 |
 | xx Ethoxylated alcohols (AE11), palm oil, at plant {RER} | xxx Ethoxylated alcohols (AE11), palm oil, at plant | renommé |
 | Treatment, fibre board production effluent, to wastewater treatment, class 3 {CH} | Treatment, wastewater from fibreboard production | supprimé ; la v2 décrit celui-ci comme la « legacy composition » |
 | Treatment, sewage, to wastewater treatment, class 3 {CH} | Treatment, wastewater, average | supprimé ; la moyenne suisse, et non plus une station de taille moyenne |
@@ -314,10 +322,13 @@ successeur : ce sont des **propositions, non validées**, comme les choix
 ci-dessus.
 
 Sur les huit bases, avec le paquet EF 3.1 du JRC, le rapport médian v2 / v1 vaut
-0,99 sur le changement climatique et 0,60 sur la consommation d’eau, la catégorie
-qui bouge le plus. Le choix de « Treatment, wastewater, average » y a sa part :
-traiter un mètre cube vaut −1,19 m³ éq. monde dans la v2, là où le traitement de
-la v1 valait 0,07.
+0,99 sur le changement climatique et 0,64 sur la consommation d’eau, la catégorie
+qui bouge le plus, sur les activités positives des deux côtés. Les traitements
+d’eaux usées de la v2 y ont leur part : un mètre cube passe de 0,07 à −1,19 m³
+éq. monde avec « Treatment, wastewater, average », et de 2,39 à 0,09 avec celui
+des panneaux de fibres. Aucun autre choix n’éviterait le premier écart : les
+traitements urbain, rural, résidentiel et non pollué de la v2 valent entre −1,14
+et −1,20.
 
 ## Correspondances à revoir
 
@@ -389,7 +400,7 @@ des activités de deux versions et ce qu’une fusion ne garde qu’une fois, sa
   laisse donc le facteur de côté, et affiche chacun de ceux qu’il écarte.
 - **Sens.** ecoinvent compte un déchet comme une sortie négative de son marché
   (« market for wastewater from textile production », −1 m³), BAFU comme la
-  sortie positive d’un traitement (« Treatment, sewage, … class 3 », +1 m³).
+  sortie positive d’un traitement (« Treatment, sewage, … class 3 » dans la v1, +1 m³).
   Une ligne qui garderait le signe d’ecoinvent ferait traiter par BAFU un
   volume négatif, et compter des crédits. Une fois les deux bases chargées, le
   script demande à chacune la quantité de référence de chaque fournisseur et

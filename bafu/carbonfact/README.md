@@ -96,13 +96,16 @@ It writes:
   v2_ecoSpold v1.zip`). Read again beside BAFU under that name, it links to the
   same suppliers with no mapping, and gives the same scores. `--format simapro`,
   `ecospold1`, `ecospold2`, `openlca` or `ilcd` writes it in another format, and
-  the name follows: `….bafu.simapro.csv`, `….bafu.ecospold1.xml`, `….bafu.ecospold2.zip`, `….bafu.openlca.zip`,
-  `….bafu.ilcd.zip`. The ILCD package names each BAFU supplier by its product
-  and its location, which is how a reader finds it again beside BAFU;
+  the name follows: `….bafu.simapro.csv`, `….bafu.ecospold1.xml`,
+  `….bafu.ecospold2.zip`, `….bafu.openlca.zip`, `….bafu.ilcd.zip`. The ILCD
+  package names each BAFU supplier by its product and its location, which is how
+  a reader finds it again beside BAFU. ecoSpold 1 gives a process one name: read
+  again, its product is called as its activity;
 - `Dyeing_Inventory_Brightway.bafu.mapping.csv`: for each ecoinvent supplier,
   the BAFU process it is linked to, `opposite` in `direction` when BAFU counts
   it the other way (below), the 3.11 dataset the mapping was read under, and a
-  `status` saying why a supplier has none.
+  `status` saying why a supplier has none, or that this BAFU lacks the process the
+  mapping names (« BAFU 2026 v2 », below).
 
 `--complement FILE` gives your own BAFU choices, in the columns of that file,
 instead of the ones built into the script (below); like those, they fill only
@@ -115,9 +118,10 @@ uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/
 ```
 
 The two versions can be in any format the engine reads, not necessarily the
-same one: activities pair on their name, product and place. The engine looks
-for each version's suppliers in ecoinvent and BAFU, and says which it found for
-each. It also needs **the impact method** (`--method`), any the engine reads:
+same one: activities pair on their name, product and place. ecoSpold 1 is the
+exception: it does not keep the product's name, so compare it with another
+ecoSpold 1 only. The engine looks for each version's suppliers in ecoinvent and
+BAFU, and says which it found for each. It also needs **the impact method** (`--method`), any the engine reads:
 EF 3.1 as the JRC's ILCD package (`EF-v3.1.zip`) or the adapted version exported
 from SimaPro as CSV, ecological scarcity 2021 as a SimaPro CSV, and so on.
 `--reported`, optional, gives the results Carbonfact publishes for the database
@@ -164,6 +168,8 @@ some on each, and the backgrounds they take their suppliers from: `--ecoinvent`,
 (`--name` and `--out` change the name and the folder). An activity that several
 databases copy, such as the heat mix, is kept once; written differently in two
 of them, it stops the merge, since which one to keep is not the script's call.
+Give every database in ecoSpold 1, or none: that format does not keep the
+product's name, and an activity found in it and in another format stops the merge.
 
 `VOLCA_BINARY` with `VOLCA_DATA_DIR`, set as environment variables, run a local
 engine build instead of the downloaded one.
@@ -272,16 +278,19 @@ The mapping is written against BAFU 2026 v1. The v2 renames some of the
 processes it names and drops others. The script looks each process up under the
 mapping's name and, only when the BAFU given has none so named, under its v2 name
 from this table, and prints each one it takes that way. The table holds what the
-eight databases need: a database calling another process the v2 renamed stops on
-`… inputs find no supplier in …`, and that name is to be corrected in the mapping
-or added to `BAFU_V2` in the script. A mapping rewritten against the v2 needs none of it.
+eight databases need: a database calling another process the v2 renamed or
+dropped stops on `… inputs find no supplier in …`, and that name is to be
+corrected in the mapping or added to `BAFU_V2` in the script. A mapping rewritten
+against the v2 needs none of it, save for the built-in choices (« Fatty alcohol
+sulfate », « Treatment, sewage ») if it still leaves their suppliers without a
+process.
 
-| BAFU 2026 v1, as the mapping names it | BAFU 2026 v2 | why |
+| BAFU 2026 v1, as the mapping or a built-in choice names it | BAFU 2026 v2 | why |
 |---|---|---|
 | xx Disposal, polypropylene, 15.9% water, to sanitary landfill {CH} | xxx Disposal, polypropylene, 15.9% water, to sanitary landfill | renamed |
 | xx Recycling paper {RER} | xxx Recycling paper | renamed |
 | Fatty alcohol sulfate, mix, at plant {RER} | Fatty alcohol sulphate, mix, at plant | renamed |
-| Bromine, at plant {RER} | xxx Bromine, at plant | renamed |
+| Bromine, at plant {RER} | xxx Bromine, at plant | renamed; the v2 calls it outdated and announces its removal in BAFU:2027 |
 | xx Ethoxylated alcohols (AE11), palm oil, at plant {RER} | xxx Ethoxylated alcohols (AE11), palm oil, at plant | renamed |
 | Treatment, fibre board production effluent, to wastewater treatment, class 3 {CH} | Treatment, wastewater from fibreboard production | dropped; the v2 describes this one as the « legacy composition » |
 | Treatment, sewage, to wastewater treatment, class 3 {CH} | Treatment, wastewater, average | dropped; the Swiss average, no longer a medium-size plant |
@@ -291,9 +300,12 @@ renamed ones. The two wastewater treatments have no such successor: they are
 **proposals, not validated**, like the choices above.
 
 On the eight databases, with the JRC's EF 3.1 package, the median ratio v2 / v1
-is 0.99 on climate change and 0.60 on water use, the category that moves most.
-Part of it is the choice of « Treatment, wastewater, average »: treating a cubic
-metre scores −1.19 m³ world eq. in the v2, where the v1 treatment scored 0.07.
+is 0.99 on climate change and 0.64 on water use, the category that moves most,
+over the activities positive on both sides. The v2's wastewater treatments have
+their part in it: a cubic metre goes from 0.07 to −1.19 m³ world eq. with
+« Treatment, wastewater, average », and from 2.39 to 0.09 with the fibreboard one.
+No other choice would avoid the first: the v2's urban, rural, residential and
+unpolluted treatments score between −1.14 and −1.20.
 
 ## Mappings to review
 
@@ -361,7 +373,7 @@ versions pair, and what a merge keeps once, without the engine.
   factor out there and prints each one it leaves out.
 - **Direction.** ecoinvent counts a waste as a negative output of its market
   (« market for wastewater from textile production », −1 m³), BAFU as the
-  positive output of a treatment (« Treatment, sewage, … class 3 », +1 m³). A
+  positive output of a treatment (« Treatment, sewage, … class 3 » in the v1, +1 m³). A
   line keeping ecoinvent's sign would have BAFU treat a negative volume and
   score credits. Once both databases are loaded, the script asks each the
   reference amount of every supplier and its BAFU process, and marks
