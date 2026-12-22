@@ -16,13 +16,16 @@ three commands work on one such database, so a new one is handled the same way:
     merge    writes several databases as one, each activity they share once.
 
     uv run carbonfact_bafu.py relink Dyeing_Inventory_Brightway.xlsx --mapping mapping.xlsx \\
-        --ecoinvent "ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "BAFU-2026 v1_ecoSpold v1.zip"
+        --ecoinvent "ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "BAFU-2026 v2_ecoSpold v1.zip"
     uv run carbonfact_bafu.py compare Dyeing_Inventory_Brightway.xlsx Dyeing_Inventory_Brightway.bafu.brightway.xlsx \\
-        --ecoinvent "ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "BAFU-2026 v1_ecoSpold v1.zip" \\
+        --ecoinvent "ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "BAFU-2026 v2_ecoSpold v1.zip" \\
         --method EF-v3.1.zip
     uv run carbonfact_bafu.py quality Dyeing_Inventory_Brightway.bafu.brightway.xlsx
     uv run carbonfact_bafu.py merge Dyeing_Inventory_Brightway.bafu.brightway.xlsx Printing_Inventory_Brightway.bafu.ecospold2.zip \\
-        --bafu "BAFU-2026 v1_ecoSpold v1.zip" --format ecospold2
+        --bafu "BAFU-2026 v2_ecoSpold v1.zip" --format ecospold2
+
+The mapping names BAFU 2026 v1 processes; --bafu takes the v1 or the v2, the
+script knowing what the v2 calls those the eight databases use.
 
 The engine is downloaded on first run. VOLCA_BINARY with VOLCA_DATA_DIR runs a
 local engine build and its data instead.
@@ -49,9 +52,9 @@ import volca
 from volca import Activity, Client, DatabaseStatus, Server, UnitDefinition, VoLCAError
 from volca.compare_plot import BANDS, Point, band_shares, fold, scatter_grid, widest
 
-NEEDS = (0, 19, 0)  # the oldest engine pyvolca 0.16 speaks to, the client that exports the file alone
+NEEDS = (0, 20, 0)  # the oldest engine that writes in ecoSpold 1 a database whose suppliers are in another
 ECOINVENT, COLLECTION = "ecoinvent-3.12", "method"  # the collection --method loads under, whatever method it is
-EXTENSION = {"brightway": "xlsx", "simapro": "csv", "ecospold2": "zip", "openlca": "zip", "ilcd": "zip"}
+EXTENSION = {"brightway": "xlsx", "simapro": "csv", "ecospold1": "xml", "ecospold2": "zip", "openlca": "zip", "ilcd": "zip"}
 CLIMATE = "Climate change"  # its name in EF 3.1, adapted or the JRC's: what --reported checks
 # "polypropylene, granulate {RER}| polypropylene production, granulate | Cut-off, U"
 SIMAPRO_NAME = re.compile(r"^(?P<product>.*?) \{(?P<geo>.+?)\}\s*\|\s*(?P<activity>.*?)(\s*\|.*)?$")
@@ -78,6 +81,20 @@ CORRESPONDENCE = """activity,product,location,activity_311,product_311,location_
 "market for polypropylene, granulate","polypropylene, granulate",RER,"market for polypropylene, granulate","polypropylene, granulate",GLO
 "market for polypropylene, granulate","polypropylene, granulate",RoW,"market for polypropylene, granulate","polypropylene, granulate",GLO
 """
+
+# What BAFU 2026 v2 calls the v1 processes the mapping and COMPLEMENT name, for the
+# eight databases. BAFU keeps a renamed process's file identifier, which pairs the
+# first five. It dropped the last two: what stands in for them is chosen by hand.
+BAFU_V2 = """v1,location,v2
+"xx Disposal, polypropylene, 15.9% water, to sanitary landfill",CH,"xxx Disposal, polypropylene, 15.9% water, to sanitary landfill"
+xx Recycling paper,RER,xxx Recycling paper
+"Fatty alcohol sulfate, mix, at plant",RER,"Fatty alcohol sulphate, mix, at plant"
+"Bromine, at plant",RER,"xxx Bromine, at plant"
+"xx Ethoxylated alcohols (AE11), palm oil, at plant",RER,"xxx Ethoxylated alcohols (AE11), palm oil, at plant"
+"Treatment, fibre board production effluent, to wastewater treatment, class 3",CH,"Treatment, wastewater from fibreboard production"
+"Treatment, sewage, to wastewater treatment, class 3",CH,"Treatment, wastewater, average"
+"""
+V2_NAME = {(r["v1"], r["location"]): r["v2"] for r in csv.DictReader(io.StringIO(BAFU_V2))}
 
 
 def norm(text) -> str:
@@ -413,8 +430,11 @@ def bafu_spellings(t: Target) -> tuple[str, str]:
 def bafu_process(c: Client, t: Target) -> Activity | None:
     """The one BAFU process making that product at that place, None when there is not exactly one.
 
+    Under the name the mapping gives first, and only when BAFU has none so named, under its v2 name.
     Searched by product: a SimaPro export cuts the process name at 80 characters, the product name never."""
     found = [a for name in bafu_spellings(t) for a in c.search_activities(product=name, geo=t.location, exact=True)]
+    if not found and (t.name, t.location) in V2_NAME:
+        return bafu_process(c, replace(t, name=V2_NAME[t.name, t.location]))
     return found[0] if len(found) == 1 else None
 
 
@@ -435,8 +455,13 @@ def directed(c: Client, bafu: str, resolutions: list[Resolution]) -> list[Resolu
     unknown = sorted(f"{r.supplier.activity} {{{r.supplier.location}}}" for r, (e, b) in found.items() if e is None or b is None)
     if unknown:
         print(f"  {len(unknown)} suppliers whose reference amount was not found on one side, relinked as written: {'; '.join(unknown)}")
+    for t, b in sorted({(r.target.name, b.product_name) for r, (_, b) in found.items() if b and b.product_name not in bafu_spellings(r.target)}):
+        print(f"  {t}: not in this BAFU, {b} used instead")
     return [
-        replace(r, target=replace(r.target, name=b.product_name), opposite=(e or 0) * b.product_amount < 0) if b else r
+        replace(
+            r, target=replace(r.target, name=b.product_name), opposite=(e or 0) * b.product_amount < 0,
+            status=r.status if b.product_name in bafu_spellings(r.target) else f"{r.status}; {r.target.name} is not in this BAFU",
+        ) if b else r
         for r in resolutions for e, b in [found.get(r, (None, None))]
     ]
 
@@ -577,6 +602,14 @@ def merged(own: str, databases: list[tuple[str, list[Block]]]) -> list[Block]:
                 sys.exit(f"{label(k)} is written differently in {origin[k]} and {name}")
             kept.setdefault(k, block)
             origin.setdefault(k, name)
+    # ecoSpold 1 gives a process one name: read back, its product is called as its activity, and it
+    # would be kept beside the same activity read from another format, which has the product's own name.
+    unnamed = {(k[0], k[2]): origin[k] for k in kept if k[0] == k[1]}
+    for k in kept:
+        other = unnamed.get((k[0], k[2]), origin[k])
+        if k[0] != k[1] and other != origin[k]:
+            sys.exit(f"{label(k)} makes {k[1]} in {origin[k]}, and a product named as itself in {other}, as ecoSpold 1 writes it: "
+                     "give every database in ecoSpold 1, or none")
     return list(kept.values())
 
 
@@ -785,7 +818,7 @@ def main() -> None:
 
     def backgrounds(p: argparse.ArgumentParser, required: bool = True) -> None:
         p.add_argument("--ecoinvent", type=Path, required=required, help="ecoinvent 3.12 cut-off, its ecoSpold02 archive")
-        p.add_argument("--bafu", type=Path, required=required, help="BAFU, its ecoSpold v1 archive or its SimaPro CSV export")
+        p.add_argument("--bafu", type=Path, required=required, help="BAFU 2026 v1 or v2, its ecoSpold v1 archive or its SimaPro CSV export")
 
     def out(p: argparse.ArgumentParser) -> None:
         p.add_argument("--out", type=Path, help="the folder to write in (default: the database's own)")

@@ -9,6 +9,7 @@
 
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import openpyxl
 
@@ -182,6 +183,22 @@ def test_merge_keeps_a_shared_activity_once() -> None:
 
 
 
+def test_merge_stops_on_ecospold1_beside_another_format() -> None:
+    """ecoSpold 1 loses the product's name: beside another format, a shared dye would be kept twice, so the merge
+    stops. All in ecoSpold 1, it is kept once."""
+    heat = ["Heat, for textile processes, production mix", 12.6, "heat, for textile processes", "GLO", "MJ", None, "technosphere", None, "own"]
+    from_ecospold1 = dye(heat, 0.5)
+    from_ecospold1[1][1] = from_ecospold1[5][0] = from_ecospold1[5][2] = "Azo dyes production"
+    assert cf.merged("own", [("dyeing", [from_ecospold1]), ("printing", [from_ecospold1])]) == [from_ecospold1]
+    for bases in ([("dyeing", [dye(heat, 0.5)]), ("printing", [from_ecospold1])], [("printing", [from_ecospold1]), ("dyeing", [dye(heat, 0.5)])]):
+        try:
+            cf.merged("own", bases)
+        except SystemExit as stop:
+            assert "give every database in ecoSpold 1, or none" in str(stop)
+        else:
+            raise AssertionError("one dye was kept twice")
+
+
 def test_merge_points_each_export_at_the_merged_name() -> None:
     """Each step's export names its own database: its lines to itself take the merged name, its lines to BAFU stay."""
     heat = ["Heat, for textile processes, production mix", 12.6, "heat, for textile processes", "GLO", "MJ", None, "technosphere", None, "own"]
@@ -194,6 +211,26 @@ def test_bafu_named_in_either_format() -> None:
     where the same product carries its place and « U »: a relink tries both, or finds nothing there."""
     tap = cf.Target("Tap water, at user", "CH", "kg", 1)
     assert cf.bafu_spellings(tap) == ("Tap water, at user", "Tap water, at user {CH} U")
+
+
+def test_bafu_v1_or_v2() -> None:
+    """The mapping's v1 name is taken where BAFU has it, its v2 name only where it has not; a
+    product neither names stays unfound, so the relink stops on it rather than guess."""
+    v1, v2 = "Bromine, at plant", "xxx Bromine, at plant"
+
+    class Bafu:
+        def __init__(self, *products: str) -> None:
+            self.products = products
+
+        def search_activities(self, product: str, geo: str, exact: bool) -> list:
+            return [SimpleNamespace(product_name=p) for p in self.products if p == product and geo == "RER"]
+
+    bromine = cf.Target(v1, "RER", "kg", 1)
+    assert cf.bafu_process(Bafu(v1), bromine).product_name == v1
+    assert cf.bafu_process(Bafu(v2), bromine).product_name == v2
+    assert cf.bafu_process(Bafu(f"{v2} {{RER}} U"), bromine).product_name == f"{v2} {{RER}} U", "the SimaPro export of the v2"
+    assert cf.bafu_process(Bafu(v1, v2), bromine).product_name == v1
+    assert cf.bafu_process(Bafu("Chlorine, at plant"), bromine) is None
 
 
 if __name__ == "__main__":
