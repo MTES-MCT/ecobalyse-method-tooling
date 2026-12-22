@@ -5,11 +5,12 @@
 """Put a Carbonfact database on BAFU, compare its scores on both, check it, and merge several into one.
 
 Carbonfact ships one Brightway workbook per process step, each naming its
-suppliers in ecoinvent 3.12 cut-off and none naming another step's. The first
-three commands work on one such database, so a new one is handled the same way:
+suppliers in ecoinvent 3.12 cut-off. Four commands, on one such database or on
+several:
 
     relink   writes the database on BAFU: each ecoinvent supplier replaced by
              its BAFU equivalent, through an ecoinvent 3.11 to BAFU mapping;
+             workbooks that call one another are given together, and make one;
     compare  scores two versions of a database, on their own background each,
              and draws one against the other;
     quality  writes the engine's structural quality report of a database;
@@ -172,6 +173,52 @@ def exchanges(block: Block):
 
 def is_background(f: dict) -> bool:
     return f.get("type") == "technosphere" and str(f.get("database") or "").startswith("ecoinvent")
+
+
+def with_own_products(database: str, activities: list[Block]) -> tuple[list[Block], int]:
+    """The activities, each line to their own database naming the product its activity declares, and how many did not.
+
+    A workbook can declare « Sublimation ink », write « ink, sublimation, for textile printing » on the production
+    line and « ink, sublimation, for textile printing, production » where it is used: the engine links on the
+    product, and would find none."""
+    makes = defaultdict(set)
+    for block in activities:
+        activity, product, location = identity(block)
+        makes[activity, location].add(product)
+    named, corrected = [], 0
+    for block in activities:
+        rows = [list(row) for row in block]
+        for f, row, header in exchanges(rows):
+            products = makes.get((f["name"], f.get("location")), set())
+            if f.get("database") == database and len(products) == 1:
+                (product,) = products
+                if product and norm(product) != norm(f.get("reference product")):
+                    row += [None] * (len(header) - len(row))  # its blank end cells were trimmed
+                    row[header.index("reference product")] = product
+                    corrected += 1
+        named.append(rows)
+    return named, corrected
+
+
+def gathered(databases: list[tuple[str, str, list[Block]]], name: str) -> list[Block]:
+    """The activities of these workbooks (label, database, activities) as one database of that name, or a stop
+    naming a database they call that is not among them."""
+    owners = {database for _, database, _ in databases}
+    elsewhere = Counter(
+        (label, f["database"]) for label, _, activities in databases for block in activities for f, _, _ in exchanges(block)
+        if f.get("type") == "technosphere" and f.get("database") and not is_background(f) and f["database"] not in owners
+    )
+    if elsewhere:
+        sys.exit("\n".join(f"{label} takes {n} inputs from {database}: give that workbook to relink too" for (label, database), n in elsewhere.items()))
+    renamed = []
+    for label, _, activities in databases:
+        for owner in owners:
+            activities = owned_by(name, owner, activities)
+        renamed.append((label, activities))
+    activities, corrected = with_own_products(name, merged(name, renamed) if len(renamed) > 1 else renamed[0][1])
+    if corrected:
+        print(f"  {corrected} lines to its own activities did not name the product the activity declares, corrected")
+    return activities
 
 
 
@@ -347,12 +394,26 @@ def resolve(s: Supplier, back: dict, mapping: dict, complement: dict) -> Resolut
     return Resolution(s, found.ecoinvent_311, by_hand, "chosen by hand") if by_hand and found.target is None else found
 
 
+def with_waste(s: Supplier, known: set[tuple]) -> Supplier:
+    """The supplier, its product filled in when the row gives none and the activity's name says which waste it treats.
+
+    An incineration makes electricity and heat beside treating its waste, and each maps to its own BAFU process."""
+    activity = norm(s.activity)
+    treated = {p for a, p, g in known if p and (a, g) == (activity, s.location) and activity.startswith(f"treatment of {p}")}
+    return replace(s, product=treated.pop()) if not s.product and len(treated) == 1 else s
+
+
 def from_mapping(s: Supplier, back: dict, mapping: dict) -> Resolution:
+    def targets(k: tuple) -> set:
+        # The mapping can spell a product otherwise than ecoinvent (« transport, freight train »); a market makes
+        # one product, so its name and place are enough. Any other activity can make several: no guess there.
+        return mapping.get(k) or (mapping.get((k[0], "", k[2]), set()) if k[0].startswith("market ") else set())
+
     key = (norm(s.activity), norm(s.product), s.location)
     older = back.get(key, {key})
     if not older:
         return Resolution(s, "", None, "new in ecoinvent 3.12, no 3.11 dataset to map from")
-    found = {t for k in older for t in mapping.get(k, ())}
+    found = {t for k in older for t in targets(k)}
     label = "; ".join(sorted(f"{a} | {p} | {g}" for a, p, g in older))
     if not found:
         return Resolution(s, label, None, "not in the mapping")
@@ -416,9 +477,12 @@ def db_name(path: Path) -> str:
     return re.sub(r"[^a-z0-9]+", "-", path.stem.lower()).strip("-")
 
 
-def reference_amount(c: Client, name: str, location: str) -> float | None:
-    """The reference amount of the one process of that name and place, None when there is not exactly one."""
-    found = [a for a in c.search_activities(name=name, geo=location, exact=True)]
+def reference_amount(c: Client, s: Supplier) -> float | None:
+    """The reference amount of the supplier's process, None when there is not exactly one: of the several
+    products an activity can make, the one the supplier names."""
+    found = c.search_activities(name=s.activity, geo=s.location, exact=True)
+    if len(found) > 1:
+        found = [a for a in found if norm(a.product_name) == norm(s.product)]
     return found[0].product_amount if len(found) == 1 else None
 
 
@@ -447,7 +511,7 @@ def directed(c: Client, bafu: str, resolutions: list[Resolution]) -> list[Resolu
     """
 
     def amounts(r: Resolution) -> tuple[float | None, Activity | None]:
-        return reference_amount(c.use(ECOINVENT), r.supplier.activity, r.supplier.location), bafu_process(c.use(bafu), r.target)
+        return reference_amount(c.use(ECOINVENT), r.supplier), bafu_process(c.use(bafu), r.target)
 
     mapped = [r for r in resolutions if r.target]
     with ThreadPoolExecutor(8) as pool:
@@ -688,7 +752,11 @@ def write_comparison(left: dict, right: dict, names: tuple[str, str], path: Path
 
 
 def relink(args) -> None:
-    database, activities = blocks(args.base)
+    read = [(path.name, *blocks(path)) for path in args.bases]
+    database = args.name or (read[0][1] if len(read) == 1 else "merged")
+    # what the files written are named after: the workbook itself, or the name given
+    base = args.bases[0] if len(read) == 1 and not args.name else args.bases[0].with_name(f"{database}.xlsx")
+    activities = gathered(read, database)
     print(f"{len(activities)} activities in {database}")
     # One per name and place, as the recipe keys them: a workbook can spell one unit two ways (kWh, kilowatt hour).
     suppliers = {
@@ -697,10 +765,11 @@ def relink(args) -> None:
     }.values()
     complement = read_complement(args.complement.read_text(encoding="utf-8"), str(args.complement)) if args.complement else read_complement(COMPLEMENT, "built-in")
     back, mapping = read_correspondence(args.correspondence), read_mapping(args.mapping)
-    resolutions = [resolve(s, back, mapping, complement) for s in suppliers]
+    known = back.keys() | mapping.keys()
+    resolutions = [resolve(with_waste(s, known), back, mapping, complement) for s in suppliers]
     gaps = sorted((r for r in resolutions if r.target is None), key=lambda r: r.supplier.activity)
     print(f"{len(resolutions) - len(gaps)} of {len(resolutions)} ecoinvent suppliers have a BAFU equivalent")
-    recipe_path = beside(args.base, args.out, "bafu.mapping.csv")
+    recipe_path = beside(base, args.out, "bafu.mapping.csv")
     for r in gaps:
         hint = "; --correspondence may find it under its 3.11 name" if r.status == "not in the mapping" and not args.correspondence else ""
         print(f"  none for {r.supplier.activity} {{{r.supplier.location}}}: {r.status}{hint}")
@@ -727,7 +796,7 @@ def relink(args) -> None:
         relinked = recipe(resolutions, units)
         recipe_path.write_text(relinked, encoding="utf-8")
         slug = load(c, workbook(database, by_activity(activities, dropped)), f"{database} on BAFU", bafu, relinked)
-        written = beside(args.base, args.out, f"bafu.{args.format}.{EXTENSION[args.format]}")
+        written = beside(base, args.out, f"bafu.{args.format}.{EXTENSION[args.format]}")
         # the file alone, as its name says: without metadata=False the engine wraps it in a zip with its metadata
         c.export_to_file(args.format, str(written), db_name=slug, metadata=False)
         drop(c, slug)
@@ -824,7 +893,8 @@ def main() -> None:
         p.add_argument("--out", type=Path, help="the folder to write in (default: the database's own)")
 
     p = commands.add_parser("relink", help="write a database on BAFU, as <name>.bafu.<format>.<ext>, and the mapping it applied")
-    p.add_argument("base", type=Path, help="a Brightway workbook whose suppliers are in ecoinvent 3.12 cut-off")
+    p.add_argument("bases", type=Path, nargs="+", help="a Brightway workbook whose suppliers are in ecoinvent 3.12 cut-off, or several, written as one database: those that call one another go together")
+    p.add_argument("--name", help="the database's name, and its files' (default: the workbook's own, or « merged » for several)")
     p.add_argument("--mapping", type=Path, required=True, help="ecoinvent 3.11 to BAFU: the expert workbook (.xlsx) or the mapping page's export (.csv)")
     backgrounds(p)
     p.add_argument("--correspondence", type=Path, help="ecoinvent's 'Correspondence File v3.11 - v.3.12.xlsx', for suppliers renamed in 3.12; it replaces the built-in renames, and is needed only when the script asks for it")

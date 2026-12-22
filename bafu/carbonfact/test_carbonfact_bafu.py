@@ -2,7 +2,8 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyvolca[plot]>=0.16", "openpyxl"]
 # ///
-"""Self-check of the mapping reader, of who decides a supplier, of how two versions pair and of what a merge keeps: no engine, no network.
+"""Self-check of the mapping reader, of who decides a supplier, of how several workbooks make one database,
+of how two versions pair and of what a merge keeps: no engine, no network.
 
     uv run test_carbonfact_bafu.py
 """
@@ -138,6 +139,56 @@ def test_built_in_renames() -> None:
     mapping = {("market for polypropylene, granulate", "polypropylene, granulate", "GLO"): {granulate}}
     assert cf.from_mapping(rer, cf.read_correspondence(None), mapping).target == granulate
     assert cf.from_mapping(rer, {}, mapping).target is None, "the check proves nothing"
+
+
+def test_market_found_whatever_its_product_is_called() -> None:
+    """ecoinvent calls a product « transport, freight train », the mapping « transport, freight, train, fleet average »:
+    one market, one product, so it is found. A production can make several, so there nothing is guessed."""
+    rail = cf.Target("Transport, freight, rail", "RER", "t*km", 1)
+    for activity, found in (("market for transport, freight, train", rail), ("transport production", None)):
+        mapping = {(activity, "transport, freight, train, fleet average", "RoW"): {rail}, (activity, "", "RoW"): {rail}}
+        assert cf.from_mapping(cf.Supplier(activity, "transport, freight train", "RoW", "tkm"), {}, mapping).target == found
+
+
+def test_incineration_named_without_its_waste() -> None:
+    """An incineration also makes electricity and heat: named without a product, it is the treatment of its waste,
+    in the mapping and in the reference amount, which carries the sign (-1 kg of waste, +1 MJ of heat)."""
+    activity, waste, heat = "treatment of waste textile, soiled, municipal incineration", "waste textile, soiled", "heat, for reuse"
+    disposal, from_waste = cf.Target("Disposal, textiles, soiled", "CH", "kg", 1), cf.Target("Heat from waste", "CH", "MJ", 1)
+    mapping = {(activity, waste, "GLO"): {disposal}, (activity, heat, "GLO"): {from_waste}, (activity, "", "GLO"): {disposal, from_waste}}
+    row = cf.Supplier(activity, "", "GLO", "kilogram")
+    assert cf.from_mapping(row, {}, mapping).target is None, "the check proves nothing"
+    named = cf.with_waste(row, set(mapping))
+    assert cf.from_mapping(named, {}, mapping).target == disposal
+    made = [SimpleNamespace(product_name=heat, product_amount=1.0), SimpleNamespace(product_name=waste, product_amount=-1.0)]
+    ecoinvent = SimpleNamespace(search_activities=lambda **_: made)
+    assert cf.reference_amount(ecoinvent, named) == -1.0
+    assert cf.reference_amount(ecoinvent, row) is None
+
+
+def test_workbooks_that_call_one_another() -> None:
+    """Printing calls an ink of its own and a dye of dyeing, each under another product than the one declared: given
+    together they make one database whose lines name the declared products; printing alone stops, naming dyeing."""
+    header = ["name", "amount", "reference product", "location", "unit", "type", "database"]
+
+    def activity(name: str, product: str, database: str, *inputs: list) -> list:
+        made = [name, 1, name.lower(), "GLO", "kg", "production", database]
+        return [["Activity", name], ["reference product", product], ["location", "GLO"], ["Exchanges"], header, made, *inputs]
+
+    acid = activity("Acid dye, production", "acid dyes", "Dyeing")
+    ink = activity("Ink, production", "Ink", "Printing", ["Acid dye, production", 0.1, "acid dye, production", "GLO", "kg", "technosphere", "Dyeing"])
+    fabric = activity("Printing, fabric", "printed fabric", "Printing", ["Ink, production", 0.05, None, "GLO", "kg", "technosphere", "Printing"],
+                      ["market for tap water", 3, "tap water", "GLO", "kg", "technosphere", "ecoinvent-3.12-cutoff"])
+    dyeing, printing = ("dyeing.xlsx", "Dyeing", [acid]), ("printing.xlsx", "Printing", [ink, fabric])
+    lines = [(f["reference product"], f["database"]) for block in cf.gathered([dyeing, printing], "one") for f, _, _ in cf.exchanges(block)]
+    assert lines == [("acid dyes", "one"), ("Ink", "one"), ("acid dyes", "one"), ("printed fabric", "one"), ("Ink", "one"),
+                     ("tap water", "ecoinvent-3.12-cutoff")], lines
+    try:
+        cf.gathered([printing], "Printing")
+    except SystemExit as stop:
+        assert "printing.xlsx takes 1 inputs from Dyeing" in str(stop)
+    else:
+        raise AssertionError("a supplier in a workbook not given went unsaid")
 
 
 def test_conversion_left_to_the_unit_table() -> None:

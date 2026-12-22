@@ -6,8 +6,9 @@ dyeing, printing, finishing, assembly, use phase. Each names its suppliers in
 ecoinvent 3.12 cut-off, and none calls another's processes: shared processes,
 such as the heat mix, are copied into every database that uses them.
 `carbonfact_bafu.py` therefore works one database at a time, and a new
-database goes through it the same way as the first eight; only `merge` takes
-several. It has four independent commands:
+database goes through it the same way as the first eight. Workbooks that do call
+one another, as printing calls the dyes of dyeing in the five of December 2026,
+are given to `relink` together. The script has four independent commands:
 
 | Command | What it does | What it writes |
 |---|---|---|
@@ -66,7 +67,7 @@ uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/
 It needs:
 
 - **the database**, a Brightway workbook whose suppliers are in ecoinvent 3.12
-  cut-off;
+  cut-off, or several that call one another (below);
 - **the mapping** from ecoinvent 3.11 to BAFU (`--mapping`), either:
   - the expert workbook (`.xlsx`), sheet `Matching Full`, its columns found by
     their title, in this order: `EI 3.11 dataset`, `BAFU Name`, `Geography`,
@@ -110,6 +111,16 @@ It writes:
 `--complement FILE` gives your own BAFU choices, in the columns of that file,
 instead of the ones built into the script (below); like those, they fill only
 what the mapping leaves without a BAFU process.
+
+Several workbooks are written as one database, named by `--name` (`merged`
+without it), each activity they share once:
+
+```powershell
+uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py relink "C:\data\Dyeing_Inventory_BAFU.xlsx" "C:\data\Knitting_Inventory_BAFU.xlsx" "C:\data\Printing_Inventory_BAFU.xlsx" "C:\data\Spinning_Inventory_BAFU.xlsx" "C:\data\Weaving_Inventory_BAFU.xlsx" --name "Carbonfact" --mapping "C:\data\mapping.xlsx" --correspondence "C:\data\Correspondence File v3.11 - v.3.12.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v2_ecoSpold v1.zip"
+```
+
+It writes `Carbonfact.bafu.brightway.xlsx` and `Carbonfact.bafu.mapping.csv`
+beside the first workbook.
 
 ### `compare`: two versions of a database, one against the other
 
@@ -211,7 +222,9 @@ examined here.
   (`compare`): the two versions write an activity in different units, or one
   version has two activities of the same name, product and place; the script
   will not pick.
-- **`… is written differently in … and …`** (`merge`): two databases copy one
+- **`… takes … inputs from …: give that workbook to relink too`**: the workbook
+  calls the processes of another one; give both to the same `relink`.
+- **`… is written differently in … and …`** (`merge`, `relink`): two databases copy one
   activity but do not write it the same way, a database on ecoinvent and its
   BAFU version for instance; the script will not pick.
 - **`VoLCA … is too old`**: this needs an engine more recent than the latest
@@ -347,7 +360,7 @@ Proxies worth a second look:
 ## Checking the script
 
 `uv run test_carbonfact_bafu.py` checks the workbook reader, that the mapping
-decides before the built-in choices, how the activities of two
+decides before the built-in choices, how several workbooks make one database, how the activities of two
 versions pair, and what a merge keeps once, without the engine.
 
 ## How it works
@@ -359,6 +372,12 @@ versions pair, and what a merge keeps once, without the engine.
   than natural gas » {RoW}, from hard coal and from light fuel oil) but map to
   different BAFU processes; a relink keys an input on its product and place, so
   the BAFU version names its ecoinvent inputs after their activity instead.
+- **Products.** A market is found in the mapping by its name and place even when
+  the mapping spells its product otherwise. A « treatment of » a waste named
+  without its product is read as the treatment of that waste, not as the
+  electricity or the heat it also makes. A line between two activities of the
+  database takes the product the supplier declares, and the script says how
+  many lines it corrected.
 - **BAFU's names.** The mapping names a BAFU process as the ecoSpold v1
   archive does (« Tap water, at user », CH); the SimaPro export names the same
   product « Tap water, at user {CH} U ». The script looks each one up in the
