@@ -6,8 +6,10 @@ impression, ennoblissement, confection, usage. Chacune nomme ses fournisseurs
 dans ecoinvent 3.12 cut-off, et aucune n’appelle les procédés d’une autre : les
 procédés communs, comme le mélange de chaleur, sont recopiés dans chaque base qui
 s’en sert. `carbonfact_bafu.py` travaille donc base par base, et une nouvelle
-base se traite de la même façon que les huit premières ; seul `merge` en prend
-plusieurs. Il a quatre commandes, indépendantes :
+base se traite de la même façon que les huit premières. Des classeurs qui
+s’appellent entre eux, comme l’impression qui appelle les colorants de la
+teinture dans les cinq de décembre 2026, se donnent ensemble à `relink`. Le
+script a quatre commandes, indépendantes :
 
 | Commande | Ce qu’elle fait | Ce qu’elle écrit |
 |---|---|---|
@@ -66,7 +68,7 @@ uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/
 Il faut :
 
 - **la base**, un classeur Brightway dont les fournisseurs sont dans ecoinvent
-  3.12 cut-off ;
+  3.12 cut-off, ou plusieurs qui s’appellent entre eux (plus bas) ;
 - **la correspondance** d’ecoinvent 3.11 vers BAFU (`--mapping`), au choix :
   - le classeur de l’expert (`.xlsx`), feuille `Matching Full`, ses colonnes
     trouvées par leur titre, dans cet ordre : `EI 3.11 dataset`, `BAFU Name`,
@@ -115,6 +117,16 @@ Il écrit :
 `--complement FICHIER` donne vos propres choix BAFU, dans les colonnes de ce
 fichier, à la place de ceux inscrits dans le script (plus bas) ; comme eux, ils
 ne remplissent que ce que la correspondance laisse sans procédé BAFU.
+
+Plusieurs classeurs sont écrits en une seule base, nommée par `--name`
+(`merged` sans cette option), chaque activité commune une seule fois :
+
+```powershell
+uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py relink "C:\data\Dyeing_Inventory_BAFU.xlsx" "C:\data\Knitting_Inventory_BAFU.xlsx" "C:\data\Printing_Inventory_BAFU.xlsx" "C:\data\Spinning_Inventory_BAFU.xlsx" "C:\data\Weaving_Inventory_BAFU.xlsx" --name "Carbonfact" --mapping "C:\data\mapping.xlsx" --correspondence "C:\data\Correspondence File v3.11 - v.3.12.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v2_ecoSpold v1.zip"
+```
+
+Il écrit `Carbonfact.bafu.brightway.xlsx` et `Carbonfact.bafu.mapping.csv` à
+côté du premier classeur.
 
 ### `compare` : comparer deux versions d’une base
 
@@ -227,7 +239,9 @@ soit lu, et ce n’est pas examiné ici.
   (`compare`) : les deux versions n’écrivent pas une activité dans la même
   unité, ou une version a deux activités de même nom, produit et lieu ; le
   script ne choisit pas.
-- **`… is written differently in … and …`** (`merge`) : deux bases recopient
+- **`… takes … inputs from …: give that workbook to relink too`** : le classeur
+  appelle les procédés d’un autre ; donner les deux au même `relink`.
+- **`… is written differently in … and …`** (`merge`, `relink`) : deux bases recopient
   une même activité mais ne l’écrivent pas de la même façon, une base sur
   ecoinvent et sa version BAFU par exemple ; le script ne choisit pas.
 - **`VoLCA … is too old`** : il faut un moteur plus récent que la dernière
@@ -371,8 +385,8 @@ Approximations à regarder une seconde fois :
 ## Vérifier le script
 
 `uv run test_carbonfact_bafu.py` vérifie la lecture du classeur, que la
-correspondance décide avant les choix inscrits dans le script, l’appariement
-des activités de deux versions et ce qu’une fusion ne garde qu’une fois, sans le moteur.
+correspondance décide avant les choix inscrits dans le script, la réunion de
+plusieurs classeurs en une base, l’appariement des activités de deux versions et ce qu’une fusion ne garde qu’une fois, sans le moteur.
 
 ## Comment il marche
 
@@ -386,6 +400,12 @@ des activités de deux versions et ce qu’une fusion ne garde qu’une fois, sa
   charbon et au fioul léger) mais vont vers deux procédés BAFU différents ;
   une reliaison repère une entrée par son produit et son lieu, la version BAFU
   nomme donc ses entrées ecoinvent d’après leur activité.
+- **Produits.** Un marché se trouve dans la correspondance par son nom et son
+  lieu, même quand elle écrit autrement son produit. Un « treatment of » un
+  déchet nommé sans son produit est lu comme le traitement de ce déchet, pas
+  comme l’électricité ou la chaleur qu’il produit aussi. Une ligne entre deux
+  activités de la base prend le produit que déclare le fournisseur, et le
+  script dit combien de lignes il a corrigées.
 - **Noms de BAFU.** La correspondance nomme un procédé BAFU comme l’archive
   ecoSpold v1 (« Tap water, at user », CH) ; l’export SimaPro nomme le même
   produit « Tap water, at user {CH} U ». Le script cherche chacun dans le BAFU
