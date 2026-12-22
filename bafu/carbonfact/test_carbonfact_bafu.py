@@ -9,6 +9,7 @@
 
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import openpyxl
 
@@ -194,6 +195,26 @@ def test_bafu_named_in_either_format() -> None:
     where the same product carries its place and « U »: a relink tries both, or finds nothing there."""
     tap = cf.Target("Tap water, at user", "CH", "kg", 1)
     assert cf.bafu_spellings(tap) == ("Tap water, at user", "Tap water, at user {CH} U")
+
+
+def test_bafu_v1_or_v2() -> None:
+    """The mapping's v1 name is taken where BAFU has it, its v2 name only where it has not; a
+    product neither names stays unfound, so the relink stops on it rather than guess."""
+    v1, v2 = "Bromine, at plant", "xxx Bromine, at plant"
+
+    class Bafu:
+        def __init__(self, *products: str) -> None:
+            self.products = products
+
+        def search_activities(self, product: str, geo: str, exact: bool) -> list:
+            return [SimpleNamespace(product_name=p) for p in self.products if p == product and geo == "RER"]
+
+    bromine = cf.Target(v1, "RER", "kg", 1)
+    assert cf.bafu_process(Bafu(v1), bromine).product_name == v1
+    assert cf.bafu_process(Bafu(v2), bromine).product_name == v2
+    assert cf.bafu_process(Bafu(f"{v2} {{RER}} U"), bromine).product_name == f"{v2} {{RER}} U", "the SimaPro export of the v2"
+    assert cf.bafu_process(Bafu(v1, v2), bromine).product_name == v1
+    assert cf.bafu_process(Bafu("Chlorine, at plant"), bromine) is None
 
 
 if __name__ == "__main__":

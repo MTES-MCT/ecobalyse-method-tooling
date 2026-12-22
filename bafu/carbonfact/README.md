@@ -60,7 +60,7 @@ name followed by what it made; `--out FOLDER` writes elsewhere.
 ### `relink`: putting a database on BAFU
 
 ```powershell
-uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py relink "C:\data\Dyeing_Inventory_Brightway.xlsx" --mapping "C:\data\mapping.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v1_ecoSpold v1.zip"
+uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py relink "C:\data\Dyeing_Inventory_Brightway.xlsx" --mapping "C:\data\mapping.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v2_ecoSpold v1.zip"
 ```
 
 It needs:
@@ -77,8 +77,10 @@ It needs:
 - **ecoinvent 3.12 cut-off** (`--ecoinvent`), its ecoSpold02 archive. ecoinvent
   ships it as `.7z`, which needs [7-Zip](https://www.7-zip.org/) installed; a
   `.zip` of the same files needs nothing;
-- **BAFU** (`--bafu`), its ecoSpold v1 archive, the `.zip` as BAFU distributes
-  it, or its SimaPro CSV export, the one Ecobalyse imports;
+- **BAFU 2026, v1 or v2** (`--bafu`), its ecoSpold v1 archive, the `.zip` as
+  BAFU distributes it, or its SimaPro CSV export, the one Ecobalyse imports. The
+  mapping names v1 processes; the script knows what the v2 calls those the eight
+  databases use (below);
 - only when the script asks for it, **ecoinvent's correspondence file**,
   `Correspondence File v3.11 - v.3.12.xlsx` (`--correspondence`). The mapping is
   written against 3.11, so a supplier renamed in 3.12 is not found under its
@@ -90,11 +92,11 @@ It writes:
 
 - `Dyeing_Inventory_Brightway.bafu.brightway.xlsx`: the database on BAFU, each
   input written under the BAFU process it is linked to, attached to a database
-  named after the BAFU archive (`bafu-2026-v1-ecospold-v1` for `BAFU-2026
-  v1_ecoSpold v1.zip`). Read again beside BAFU under that name, it links to the
+  named after the BAFU archive (`bafu-2026-v2-ecospold-v1` for `BAFU-2026
+  v2_ecoSpold v1.zip`). Read again beside BAFU under that name, it links to the
   same suppliers with no mapping, and gives the same scores. `--format simapro`,
-  `ecospold2`, `openlca` or `ilcd` writes it in another format, and the name
-  follows: `….bafu.simapro.csv`, `….bafu.ecospold2.zip`, `….bafu.openlca.zip`,
+  `ecospold1`, `ecospold2`, `openlca` or `ilcd` writes it in another format, and
+  the name follows: `….bafu.simapro.csv`, `….bafu.ecospold1.xml`, `….bafu.ecospold2.zip`, `….bafu.openlca.zip`,
   `….bafu.ilcd.zip`. The ILCD package names each BAFU supplier by its product
   and its location, which is how a reader finds it again beside BAFU;
 - `Dyeing_Inventory_Brightway.bafu.mapping.csv`: for each ecoinvent supplier,
@@ -109,7 +111,7 @@ what the mapping leaves without a BAFU process.
 ### `compare`: two versions of a database, one against the other
 
 ```powershell
-uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py compare "C:\data\Dyeing_Inventory_Brightway.xlsx" "C:\data\Dyeing_Inventory_Brightway.bafu.brightway.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v1_ecoSpold v1.zip" --method "C:\data\EF-v3.1.zip" --reported "C:\data\Carbonfact_Dyeing_DB_LCIA.csv"
+uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py compare "C:\data\Dyeing_Inventory_Brightway.xlsx" "C:\data\Dyeing_Inventory_Brightway.bafu.brightway.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v2_ecoSpold v1.zip" --method "C:\data\EF-v3.1.zip" --reported "C:\data\Carbonfact_Dyeing_DB_LCIA.csv"
 ```
 
 The two versions can be in any format the engine reads, not necessarily the
@@ -153,7 +155,7 @@ the script neither reads nor writes the DQR Carbonfact publishes.
 
 ```powershell
 uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py merge "C:\data\Dyeing_Inventory_Brightway.bafu.brightway.xlsx" "C:\data\Printing_Inventory_Brightway.bafu.ecospold2.zip" `
-  --bafu "C:\data\BAFU-2026 v1_ecoSpold v1.zip" --format ecospold2
+  --bafu "C:\data\BAFU-2026 v2_ecoSpold v1.zip" --format ecospold2
 ```
 
 It takes databases in any formats the engine reads, on ecoinvent, on BAFU or
@@ -168,7 +170,7 @@ engine build instead of the downloaded one.
 
 ## What was measured
 
-With the expert mapping of 28 October 2026 as it comes, the built-in choices
+On BAFU 2026 v1, with the expert mapping of 28 October 2026 as it comes, the built-in choices
 (below) and EF 3.1 adapted 1.03, on the eight databases: on ecoinvent, climate change is within
 0.03 % of the figure Carbonfact reports, on each of the 294 activities it
 reports one for. On BAFU, the median ratio BAFU / ecoinvent is 0.84 on climate
@@ -263,6 +265,35 @@ decides for them; `--correspondence` replaces these three with the whole file.
 | market for polyethylene, high density, granulate {RER} | market for polyethylene, high density, granulate {GLO} |
 | market for polypropylene, granulate {RER} | market for polypropylene, granulate {GLO} |
 | market for polypropylene, granulate {RoW} | market for polypropylene, granulate {GLO} |
+
+### BAFU 2026 v2
+
+The mapping is written against BAFU 2026 v1. The v2 renames some of the
+processes it names and drops others. The script looks each process up under the
+mapping's name and, only when the BAFU given has none so named, under its v2 name
+from this table, and prints each one it takes that way. The table holds what the
+eight databases need: a database calling another process the v2 renamed stops on
+`… inputs find no supplier in …`, and that name is to be corrected in the mapping
+or added to `BAFU_V2` in the script. A mapping rewritten against the v2 needs none of it.
+
+| BAFU 2026 v1, as the mapping names it | BAFU 2026 v2 | why |
+|---|---|---|
+| xx Disposal, polypropylene, 15.9% water, to sanitary landfill {CH} | xxx Disposal, polypropylene, 15.9% water, to sanitary landfill | renamed |
+| xx Recycling paper {RER} | xxx Recycling paper | renamed |
+| Fatty alcohol sulfate, mix, at plant {RER} | Fatty alcohol sulphate, mix, at plant | renamed |
+| Bromine, at plant {RER} | xxx Bromine, at plant | renamed |
+| xx Ethoxylated alcohols (AE11), palm oil, at plant {RER} | xxx Ethoxylated alcohols (AE11), palm oil, at plant | renamed |
+| Treatment, fibre board production effluent, to wastewater treatment, class 3 {CH} | Treatment, wastewater from fibreboard production | dropped; the v2 describes this one as the « legacy composition » |
+| Treatment, sewage, to wastewater treatment, class 3 {CH} | Treatment, wastewater, average | dropped; the Swiss average, no longer a medium-size plant |
+
+BAFU keeps the file identifier of a process it renames, which is what pairs the
+renamed ones. The two wastewater treatments have no such successor: they are
+**proposals, not validated**, like the choices above.
+
+On the eight databases, with the JRC's EF 3.1 package, the median ratio v2 / v1
+is 0.99 on climate change and 0.60 on water use, the category that moves most.
+Part of it is the choice of « Treatment, wastewater, average »: treating a cubic
+metre scores −1.19 m³ world eq. in the v2, where the v1 treatment scored 0.07.
 
 ## Mappings to review
 

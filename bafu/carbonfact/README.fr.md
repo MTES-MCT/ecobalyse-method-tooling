@@ -60,7 +60,7 @@ base suivi de ce qu’elle produit ; `--out DOSSIER` écrit ailleurs.
 ### `relink` : la BAFUisation
 
 ```powershell
-uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py relink "C:\data\Dyeing_Inventory_Brightway.xlsx" --mapping "C:\data\mapping.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v1_ecoSpold v1.zip"
+uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py relink "C:\data\Dyeing_Inventory_Brightway.xlsx" --mapping "C:\data\mapping.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v2_ecoSpold v1.zip"
 ```
 
 Il faut :
@@ -79,8 +79,10 @@ Il faut :
   la livre en `.7z`, qui demande d’avoir installé
   [7-Zip](https://www.7-zip.org/) ; un `.zip` des mêmes fichiers ne demande
   rien ;
-- **BAFU** (`--bafu`), son archive ecoSpold v1, le `.zip` tel que BAFU le
-  distribue, ou son export SimaPro CSV, celui qu’importe Ecobalyse ;
+- **BAFU 2026, v1 ou v2** (`--bafu`), son archive ecoSpold v1, le `.zip` tel que
+  BAFU le distribue, ou son export SimaPro CSV, celui qu’importe Ecobalyse. La
+  correspondance nomme les procédés de la v1 ; le script sait comment la v2
+  appelle ceux dont les huit bases se servent (plus bas) ;
 - seulement si le script le demande, **la table de correspondance
   d’ecoinvent**, `Correspondence File v3.11 - v.3.12.xlsx` (`--correspondence`).
   La correspondance vers BAFU est écrite pour la 3.11 : un fournisseur renommé
@@ -93,12 +95,12 @@ Il écrit :
 
 - `Dyeing_Inventory_Brightway.bafu.brightway.xlsx` : la base sur BAFU, chaque
   entrée écrite sous le procédé BAFU auquel elle est reliée, rattachée à une
-  base nommée d’après l’archive BAFU (`bafu-2026-v1-ecospold-v1` pour
-  `BAFU-2026 v1_ecoSpold v1.zip`). Relue à côté de BAFU sous ce nom, elle se
+  base nommée d’après l’archive BAFU (`bafu-2026-v2-ecospold-v1` pour
+  `BAFU-2026 v2_ecoSpold v1.zip`). Relue à côté de BAFU sous ce nom, elle se
   relie aux mêmes fournisseurs sans correspondance, et donne les mêmes scores.
-  `--format simapro`, `ecospold2`, `openlca` ou `ilcd` l’écrit dans un autre
-  format, et le nom suit : `….bafu.simapro.csv`, `….bafu.ecospold2.zip`,
-  `….bafu.openlca.zip`, `….bafu.ilcd.zip`. Le paquet ILCD désigne chaque
+  `--format simapro`, `ecospold1`, `ecospold2`, `openlca` ou `ilcd` l’écrit
+  dans un autre format, et le nom suit : `….bafu.simapro.csv`,
+  `….bafu.ecospold1.xml`, `….bafu.ecospold2.zip`, `….bafu.openlca.zip`, `….bafu.ilcd.zip`. Le paquet ILCD désigne chaque
   fournisseur BAFU par son produit et son lieu, ce qui permet à un lecteur de
   le retrouver à côté de BAFU ;
 - `Dyeing_Inventory_Brightway.bafu.mapping.csv` : pour chaque fournisseur
@@ -114,7 +116,7 @@ ne remplissent que ce que la correspondance laisse sans procédé BAFU.
 ### `compare` : comparer deux versions d’une base
 
 ```powershell
-uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py compare "C:\data\Dyeing_Inventory_Brightway.xlsx" "C:\data\Dyeing_Inventory_Brightway.bafu.brightway.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v1_ecoSpold v1.zip" --method "C:\data\EF-v3.1.zip" --reported "C:\data\Carbonfact_Dyeing_DB_LCIA.csv"
+uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py compare "C:\data\Dyeing_Inventory_Brightway.xlsx" "C:\data\Dyeing_Inventory_Brightway.bafu.brightway.xlsx" --ecoinvent "C:\data\ecoinvent 3.12_cutoff_ecoSpold02.7z" --bafu "C:\data\BAFU-2026 v2_ecoSpold v1.zip" --method "C:\data\EF-v3.1.zip" --reported "C:\data\Carbonfact_Dyeing_DB_LCIA.csv"
 ```
 
 Les deux versions peuvent être dans n’importe quel format que lit le moteur, et
@@ -164,7 +166,7 @@ Carbonfact publie.
 
 ```powershell
 uv run https://raw.githubusercontent.com/MTES-MCT/ecobalyse-method-tooling/main/bafu/carbonfact/carbonfact_bafu.py merge "C:\data\Dyeing_Inventory_Brightway.bafu.brightway.xlsx" "C:\data\Printing_Inventory_Brightway.bafu.ecospold2.zip" `
-  --bafu "C:\data\BAFU-2026 v1_ecoSpold v1.zip" --format ecospold2
+  --bafu "C:\data\BAFU-2026 v2_ecoSpold v1.zip" --format ecospold2
 ```
 
 Il prend des bases dans n’importe quels formats que lit le moteur, sur
@@ -181,7 +183,7 @@ tourner un moteur compilé localement au lieu de celui téléchargé.
 
 ## Ce qui a été mesuré
 
-Avec la correspondance de l’expert du 28 octobre 2026 telle quelle, les choix
+Sur BAFU 2026 v1, avec la correspondance de l’expert du 28 octobre 2026 telle quelle, les choix
 inscrits dans le script (plus bas) et EF 3.1 adapted 1.03, sur les huit bases :
 sur ecoinvent, le changement climatique est à moins de 0,03 % du chiffre que
 publie Carbonfact, pour chacune des 294 activités qui en ont un. Sur BAFU, le
@@ -284,6 +286,38 @@ eux ; `--correspondence` remplace ces trois-là par la table entière.
 | market for polyethylene, high density, granulate {RER} | market for polyethylene, high density, granulate {GLO} |
 | market for polypropylene, granulate {RER} | market for polypropylene, granulate {GLO} |
 | market for polypropylene, granulate {RoW} | market for polypropylene, granulate {GLO} |
+
+### BAFU 2026 v2
+
+La correspondance est écrite pour BAFU 2026 v1. La v2 renomme une partie des
+procédés qu’elle nomme et en supprime d’autres. Le script cherche chaque procédé
+sous le nom de la correspondance et, seulement si le BAFU fourni n’en a aucun de
+ce nom, sous son nom en v2 d’après cette table ; il affiche chacun de ceux qu’il
+prend ainsi. La table contient ce dont les huit bases ont besoin : une base qui
+appelle un autre procédé renommé par la v2 s’arrête sur `… inputs find no
+supplier in …`, et ce nom est à corriger dans la correspondance ou à ajouter à
+`BAFU_V2` dans le script. Une correspondance réécrite pour la v2 s’en passe.
+
+| BAFU 2026 v1, comme le nomme la correspondance | BAFU 2026 v2 | pourquoi |
+|---|---|---|
+| xx Disposal, polypropylene, 15.9% water, to sanitary landfill {CH} | xxx Disposal, polypropylene, 15.9% water, to sanitary landfill | renommé |
+| xx Recycling paper {RER} | xxx Recycling paper | renommé |
+| Fatty alcohol sulfate, mix, at plant {RER} | Fatty alcohol sulphate, mix, at plant | renommé |
+| Bromine, at plant {RER} | xxx Bromine, at plant | renommé |
+| xx Ethoxylated alcohols (AE11), palm oil, at plant {RER} | xxx Ethoxylated alcohols (AE11), palm oil, at plant | renommé |
+| Treatment, fibre board production effluent, to wastewater treatment, class 3 {CH} | Treatment, wastewater from fibreboard production | supprimé ; la v2 décrit celui-ci comme la « legacy composition » |
+| Treatment, sewage, to wastewater treatment, class 3 {CH} | Treatment, wastewater, average | supprimé ; la moyenne suisse, et non plus une station de taille moyenne |
+
+BAFU garde l’identifiant de fichier d’un procédé qu’il renomme : c’est lui qui
+apparie les procédés renommés. Les deux traitements d’eaux usées n’ont pas de tel
+successeur : ce sont des **propositions, non validées**, comme les choix
+ci-dessus.
+
+Sur les huit bases, avec le paquet EF 3.1 du JRC, le rapport médian v2 / v1 vaut
+0,99 sur le changement climatique et 0,60 sur la consommation d’eau, la catégorie
+qui bouge le plus. Le choix de « Treatment, wastewater, average » y a sa part :
+traiter un mètre cube vaut −1,19 m³ éq. monde dans la v2, là où le traitement de
+la v1 valait 0,07.
 
 ## Correspondances à revoir
 
