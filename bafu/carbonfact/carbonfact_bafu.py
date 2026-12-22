@@ -203,7 +203,11 @@ def with_own_products(database: str, activities: list[Block]) -> tuple[list[Bloc
 def gathered(databases: list[tuple[str, str, list[Block]]], name: str) -> list[Block]:
     """The activities of these workbooks (label, database, activities) as one database of that name, or a stop
     naming a database they call that is not among them."""
-    owners = {database for _, database, _ in databases}
+    # A workbook's own lines can name its database otherwise than its Database row: the engine takes both as its own.
+    owners = {database for _, database, _ in databases} | {
+        f["database"] for _, _, activities in databases for block in activities for f, _, _ in exchanges(block)
+        if f.get("type") == "production" and f.get("database")
+    }
     elsewhere = Counter(
         (label, f["database"]) for label, _, activities in databases for block in activities for f, _, _ in exchanges(block)
         if f.get("type") == "technosphere" and f.get("database") and not is_background(f) and f["database"] not in owners
@@ -394,12 +398,17 @@ def resolve(s: Supplier, back: dict, mapping: dict, complement: dict) -> Resolut
     return Resolution(s, found.ecoinvent_311, by_hand, "chosen by hand") if by_hand and found.target is None else found
 
 
+def treats(activity: str, product: str) -> bool:
+    """Whether the activity's name says that this product is the waste it treats."""
+    return norm(activity).startswith(f"treatment of {norm(product)}")
+
+
 def with_waste(s: Supplier, known: set[tuple]) -> Supplier:
     """The supplier, its product filled in when the row gives none and the activity's name says which waste it treats.
 
     An incineration makes electricity and heat beside treating its waste, and each maps to its own BAFU process."""
     activity = norm(s.activity)
-    treated = {p for a, p, g in known if p and (a, g) == (activity, s.location) and activity.startswith(f"treatment of {p}")}
+    treated = {p for a, p, g in known if p and (a, g) == (activity, s.location) and treats(a, p)}
     return replace(s, product=treated.pop()) if not s.product and len(treated) == 1 else s
 
 
@@ -478,11 +487,11 @@ def db_name(path: Path) -> str:
 
 
 def reference_amount(c: Client, s: Supplier) -> float | None:
-    """The reference amount of the supplier's process, None when there is not exactly one: of the several
-    products an activity can make, the one the supplier names."""
+    """The reference amount of the supplier's process, None when there is not exactly one: of the several products
+    an activity can make, the one the supplier names, or the waste it treats when neither the row nor the mapping names one."""
     found = c.search_activities(name=s.activity, geo=s.location, exact=True)
     if len(found) > 1:
-        found = [a for a in found if norm(a.product_name) == norm(s.product)]
+        found = [a for a in found if (norm(a.product_name) == norm(s.product) if s.product else treats(s.activity, a.product_name))]
     return found[0].product_amount if len(found) == 1 else None
 
 

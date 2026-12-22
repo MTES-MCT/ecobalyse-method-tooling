@@ -163,7 +163,8 @@ def test_incineration_named_without_its_waste() -> None:
     made = [SimpleNamespace(product_name=heat, product_amount=1.0), SimpleNamespace(product_name=waste, product_amount=-1.0)]
     ecoinvent = SimpleNamespace(search_activities=lambda **_: made)
     assert cf.reference_amount(ecoinvent, named) == -1.0
-    assert cf.reference_amount(ecoinvent, row) is None
+    assert cf.reference_amount(ecoinvent, row) == -1.0, "a waste the mapping lacks, its BAFU process chosen by hand"
+    assert cf.reference_amount(ecoinvent, cf.replace(named, product="electricity")) is None
 
 
 def test_workbooks_that_call_one_another() -> None:
@@ -189,6 +190,11 @@ def test_workbooks_that_call_one_another() -> None:
         assert "printing.xlsx takes 1 inputs from Dyeing" in str(stop)
     else:
         raise AssertionError("a supplier in a workbook not given went unsaid")
+    # the Database row and the lines can name one database two ways: still its own
+    (alone,) = cf.gathered([("dyeing.xlsx", "Dyeing workbook", [acid])], "Dyeing workbook")
+    assert [f["database"] for f, _, _ in cf.exchanges(alone)] == ["Dyeing workbook"]
+    own = activity("Fabric dyeing", "dyed fabric", "Dyeing", ["Acid dye, production", 0.1, "acid dyes", "GLO", "kg", "technosphere", "Dyeing"])
+    assert {f["database"] for block in cf.gathered([("dyeing.xlsx", "Dyeing workbook", [acid, own])], "one") for f, _, _ in cf.exchanges(block)} == {"one"}
 
 
 def test_conversion_left_to_the_unit_table() -> None:
