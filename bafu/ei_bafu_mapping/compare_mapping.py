@@ -42,7 +42,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import openpyxl  # noqa: E402
 import volca  # noqa: E402
-from volca import Activity, Client, ScoringRow, Server, UnitDefinition, VoLCAError  # noqa: E402
+from volca import Activity, Client, FactorMatch, ScoringRow, Server, UnitDefinition, VoLCAError  # noqa: E402
 from volca.compare_plot import BANDS, Point, band_shares, fold, widest  # noqa: E402
 
 # the sheet's columns this reads, by header, in the order the sheet puts them: each is the first
@@ -59,15 +59,18 @@ GRADES = {
 TABLES = ("ECS", "Climate change")  # the two indicators the sheet itself tracks a gap on
 LABELS_PER_GRAPH = 3
 COLLECTION = "EF 3.1"  # the method as this tool loads it; the engine also carries its own built-in ones
-# the method with both single scores added, as the engine names a copy: a collection read
-# from a file is not changed in place
-SCORED = "ef-3-1-ecs-pef"
+# one copy of the method per single score, as the engine names a copy: a collection read from
+# a file is not changed in place, and a correction reaches every score of its collection
+COPIES = {"ECS": "ef-3-1-ecs", "PEF": "ef-3-1-pef"}
+# the adapted method credits the discharge of oil and gas formation water, whose withdrawal
+# ("Water, fossil") has no factor: onshore gas and oil come out negative. ECS counts no credit
+UNCREDITED = FactorMatch(category="Water use", flow_name="Chemically polluted water")
 THREADS = 8  # parallel scoring requests: the engine gains little past this
 CHUNK = 250  # processes per request
 
 # Ecobalyse's environmental cost and the EF 3.1 single score, on the adapted names: each
 # row a category's terms, its normalization and its weight. Ecobalyse's own corrections
-# (uranium in fossil resources) are left out: this is EF 3.1. Both read freshwater
+# (uranium in fossil resources) are left out. Both read freshwater
 # ecotoxicity as its two parts: from adapted 1.05 on, the whole category carries almost
 # no factor of its own and scores near zero.
 SINGLE_SCORES = {
@@ -239,20 +242,20 @@ def db_name(path: Path) -> str:
     return "map-" + re.sub(r"[^a-z0-9]+", "-", path.stem.lower()).strip("-")
 
 
-def with_single_scores(client: Client) -> str:
-    """A copy of the method with ECS and PEF added; stops the run if it lacks a category they read."""
-    for old in client.list_method_collections():  # the engine keeps a previous run's copy
-        if old["name"] == SCORED:
-            client.delete_method_collection(SCORED)
-    copy = client.copy_method_collection(COLLECTION, SCORED)["name"]
-    ids = {m.name: m.id for m in client.list_methods() if m.collection == copy}
+def with_single_scores(client: Client) -> None:
+    """A copy of the method for each of ECS and PEF; stops the run if it lacks a category they read."""
+    for old in client.list_method_collections():  # the engine keeps a previous run's copies
+        if old["name"] in COPIES.values():
+            client.delete_method_collection(old["name"])
     for name, (unit, rows) in SINGLE_SCORES.items():
+        copy = client.copy_method_collection(COLLECTION, COPIES[name])["name"]
+        ids = {m.name: m.id for m in client.list_methods() if m.collection == copy}
         missing = sorted({category for terms, _, _ in rows for category in terms} - ids.keys())
         if missing:
             sys.exit(f"{name} reads categories the method lacks ({', '.join(missing)}): is it EF 3.1 adapted?")
         scoring = [ScoringRow(" + ".join(terms), {ids[c]: k for c, k in terms.items()}, norm, weight) for terms, norm, weight in rows]
         client.create_scoring_set(copy, name, scoring, unit=unit)
-    return copy
+    client.set_method_factors(COPIES["ECS"], UNCREDITED, 0.0)
 
 
 def catalogue(client: Client) -> list[Activity]:
@@ -319,22 +322,30 @@ def written(units: UnitTable, side: str, spelling: str, read: str, unit: UnitDef
     return sheet_unit
 
 
-def score(client: Client, collection: str, pids: list[str], long_term: bool) -> Scores:
-    """Score processes, every category of the method and both single scores.
+def score(client: Client, pids: list[str], long_term: bool) -> Scores:
+    """Score processes, every category of the method as its file gives it and both single scores.
 
     Stops the run if the engine leaves any of them unanswered.
     """
-    categories = {m.name for m in client.list_methods() if m.collection == collection}
+    categories = {m.name for m in client.list_methods() if m.collection == COPIES["PEF"]}
     try:
         # EF stops at a hundred years, and both databases mark what comes later the same way,
         # so the switch moves the two sides together
-        rows = client.score_table(pids, collection=collection, chunk=CHUNK, workers=THREADS, exclude_long_term=not long_term)
+        ecs, pef = (
+            {
+                row["process_id"]: row
+                for row in client.score_table(
+                    pids, collection=COPIES[name], chunk=CHUNK, workers=THREADS, exclude_long_term=not long_term
+                )
+            }
+            for name in ("ECS", "PEF")
+        )
     except VoLCAError as e:
         sys.exit(f"{client.db}: {e}")
     return {
-        row["process_id"]: {c: v for c, v in row.items() if c in categories}
-        | {name: row[f"{name} Single score"] for name in SINGLE_SCORES}
-        for row in rows
+        pid: {c: v for c, v in row.items() if c in categories}
+        | {"ECS": ecs[pid]["ECS Single score"], "PEF": row["PEF Single score"]}
+        for pid, row in pef.items()
     }
 
 
@@ -494,7 +505,7 @@ def main() -> None:
         counted = "counted" if args.long_term else "excluded"
         print(f"{args.method.name}, long-term emissions {counted}")
         units = client.unit_table()
-        scored = with_single_scores(client)
+        with_single_scores(client)
         listed = {}
         for db in (ei_db, bafu_db):
             with phase(f"loading {db}"):
@@ -507,9 +518,9 @@ def main() -> None:
         failed = unmapped + [(p, m) for p, m in matched if isinstance(m, str)]
         ei_pids, bafu_pids = list({m.ecoinvent.process_id for m in found}), list({m.bafu.process_id for m in found})
         with phase(f"scoring {len(ei_pids)} ecoinvent processes"):
-            ei_scores = score(client.use(ei_db), scored, ei_pids, args.long_term)
+            ei_scores = score(client.use(ei_db), ei_pids, args.long_term)
         with phase(f"scoring {len(bafu_pids)} BAFU processes"):
-            bafu_scores = score(client.use(bafu_db), scored, bafu_pids, args.long_term)
+            bafu_scores = score(client.use(bafu_db), bafu_pids, args.long_term)
 
     results = [(m, compare(m, ei_scores, bafu_scores)) for m in found]
     write_csv(results, failed, csv_path)
