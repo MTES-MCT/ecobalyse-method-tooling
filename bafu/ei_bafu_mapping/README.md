@@ -119,9 +119,14 @@ environment variables, runs a local engine build instead of the downloaded relea
   location of columns E and F.
 - **The method**: the ECS and PEF single scores are declared on top of it inside the
   script, on EF 3.1 category names, so another family of method needs those two lists
-  rewritten. They are added to a copy of the method, `ef-3-1-ecs-pef`, which the engine
-  keeps between runs and the script replaces each time. This ECS is the Ecobalyse weighting on EF 3.1 alone, without Ecobalyse's own
-  corrections: it ranks the pairs, it is not the figure the ecobalyse pipeline publishes.
+  rewritten. Each is added to its own copy of the method, `ef-3-1-ecs` and `ef-3-1-pef`, which the
+  engine keeps between runs and the script replaces each time. The ECS copy counts no Water use
+  credit for `Chemically polluted water`: the adapted method credits the formation water that
+  oil and gas wells discharge, while its withdrawal, `Water, fossil`, has no factor, which
+  makes onshore gas and oil negative. PEF and the category columns, Water use included, read
+  the method as its file gives it. This ECS is the Ecobalyse weighting on EF 3.1, without
+  Ecobalyse's correction of uranium: it ranks the pairs, it is not the figure the ecobalyse
+  pipeline publishes.
 
 ## What it writes
 
